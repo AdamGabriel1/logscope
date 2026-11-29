@@ -1,11 +1,12 @@
 package main
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 )
 
-// Nivel de log reconhecido no texto da linha.
+// Níveis reconhecidos, do mais grave para o menos grave.
 var niveis = []string{"FATAL", "ERROR", "WARN", "INFO", "DEBUG", "TRACE"}
 
 var nivelRe = regexp.MustCompile(`\b(FATAL|ERROR|WARN|WARNING|INFO|DEBUG|TRACE)\b`)
@@ -19,17 +20,16 @@ func Nivel(linha string) string {
 	return m
 }
 
+func nivelValido(n string) bool {
+	return ordem(n) > 0
+}
+
 // nivelAtinge diz se o nível da linha é igual ou mais grave que o mínimo.
 func nivelAtinge(nivel, minimo string) bool {
 	if minimo == "" {
 		return true
 	}
-	ordem := map[string]int{}
-	for i, n := range niveis {
-		ordem[n] = len(niveis) - i // FATAL mais alto
-	}
-	nv, ok := ordem[nivel]
-	return ok && nv >= ordem[minimo]
+	return ordem(nivel) > 0 && ordem(nivel) >= ordem(minimo)
 }
 
 // Filtro combina nível mínimo e expressão regular.
@@ -44,15 +44,13 @@ func NovoFiltro(nivel, padrao string) (*Filtro, error) {
 	if f.NivelMinimo == "WARNING" {
 		f.NivelMinimo = "WARN"
 	}
-	if f.NivelMinimo != "" {
-		if _, ok := map[string]bool{"FATAL": true, "ERROR": true, "WARN": true, "INFO": true, "DEBUG": true, "TRACE": true}[f.NivelMinimo]; !ok {
-			return nil, errNivel(nivel)
-		}
+	if f.NivelMinimo != "" && !nivelValido(f.NivelMinimo) {
+		return nil, fmt.Errorf("nível inválido: %q (use FATAL, ERROR, WARN, INFO, DEBUG ou TRACE)", nivel)
 	}
 	if padrao != "" {
 		re, err := regexp.Compile(padrao)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("expressão regular inválida: %w", err)
 		}
 		f.Padrao = re
 	}
@@ -69,9 +67,3 @@ func (f *Filtro) Aceita(linha string) bool {
 	}
 	return true
 }
-
-type erroNivel string
-
-func (e erroNivel) Error() string { return "nível inválido: " + string(e) }
-
-func errNivel(n string) error { return erroNivel(n) }
